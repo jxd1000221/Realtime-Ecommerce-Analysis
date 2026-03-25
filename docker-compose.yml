@@ -1,0 +1,73 @@
+version: '3.8'
+
+services:
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.0
+    container_name: docker-zookeeper-1
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+    networks:
+      - flink-network
+
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: docker-kafka-1
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: docker-zookeeper-1:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://docker-kafka-1:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+    networks:
+      - flink-network
+
+  jobmanager:
+    image: flink:1.17
+    container_name: docker-jobmanager-1
+    command: jobmanager
+    ports:
+      - "8081:8081"
+    environment:
+      - JOB_MANAGER_RPC_ADDRESS=jobmanager
+    volumes:
+      - ./flink_job:/opt/flink/usrlib
+    networks:
+      - flink-network
+
+  taskmanager:
+    image: flink:1.17
+    container_name: docker-taskmanager-1
+    command: taskmanager
+    depends_on:
+      - jobmanager
+    environment:
+      - JOB_MANAGER_RPC_ADDRESS=jobmanager
+      - TASK_MANAGER_NUMBER_OF_TASK_SLOTS=2
+    volumes:
+      - ./flink_job:/opt/flink/usrlib
+    networks:
+      - flink-network
+
+  redis:
+    image: redis:latest
+    container_name: docker-redis-1
+    ports:
+      - "6379:6379"
+    networks:
+      - flink-network
+
+  web:
+    build: ./web_display
+    ports:
+      - "5000:5000"
+    depends_on:
+      - redis
+    networks:
+      - flink-network
+
+networks:
+  flink-network:
+    driver: bridge
